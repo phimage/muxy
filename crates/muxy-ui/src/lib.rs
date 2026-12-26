@@ -84,7 +84,7 @@ pub mod vibrancy;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod window_drag;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod worker;
 
 #[allow(unsafe_code)]
@@ -103,7 +103,10 @@ pub mod notifications;
 #[allow(unsafe_code, reason = "Native clipboard item preservation")]
 pub mod pasteboard;
 
-#[allow(unsafe_code, reason = "Main-thread WebKit and native view integration")]
+#[allow(
+    unsafe_code,
+    reason = "Main-thread web engine and native view integration"
+)]
 pub mod webview;
 
 #[allow(

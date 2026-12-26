@@ -55,7 +55,14 @@ impl Registry {
             ..Self::default()
         };
         registry.enabled = registry.read_preference("extension-enabled.json");
-        registry.unpacked = registry.read_preference("extension-folders.json");
+        registry.unpacked = registry
+            .read_preference::<BTreeMap<String, PathBuf>>("extension-folders.json")
+            .into_iter()
+            .map(|(name, folder)| {
+                let folder = muxy_core::files::canonicalize(&folder).unwrap_or(folder);
+                (name, folder)
+            })
+            .collect();
         registry.sources = registry.read_preference(SOURCES);
         registry.preference_errors = std::mem::take(&mut registry.errors);
         registry.reload();
@@ -171,7 +178,7 @@ impl Registry {
         if self.extensions.contains_key(&extension.name) {
             return Err("an extension with this name is already loaded".into());
         }
-        let folder = path.canonicalize().map_err(|e| e.to_string())?;
+        let folder = muxy_core::files::canonicalize(path).map_err(|e| e.to_string())?;
         if let Some((loaded, _)) = self
             .unpacked
             .iter()

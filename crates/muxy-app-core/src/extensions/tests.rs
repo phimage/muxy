@@ -57,6 +57,29 @@ fn a_saved_preference_error_outlives_a_reload() {
     assert_eq!(registry.errors.len(), 1);
 }
 
+#[cfg(windows)]
+#[test]
+fn a_folder_saved_by_an_older_build_is_still_the_same_folder() {
+    let profile = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    package(source.path(), "first");
+    let saved = source.path().canonicalize().unwrap();
+    assert!(saved.to_str().unwrap().starts_with(r"\\?\"));
+    storage::write(
+        &profile.path().join("extension-folders.json"),
+        &serde_json::json!({"first": saved}),
+    )
+    .unwrap();
+    assert_eq!(
+        Registry::load(profile.path()).source_folder("first"),
+        Some(
+            muxy_core::files::canonicalize(source.path())
+                .unwrap()
+                .as_path()
+        )
+    );
+}
+
 #[test]
 fn reloading_one_extension_reads_only_it_and_keeps_it_when_broken() {
     let profile = tempfile::tempdir().unwrap();
@@ -69,7 +92,11 @@ fn reloading_one_extension_reads_only_it_and_keeps_it_when_broken() {
     registry.load_unpacked(second.path()).unwrap();
     assert_eq!(
         registry.source_folder("first"),
-        Some(first.path().canonicalize().unwrap().as_path())
+        Some(
+            muxy_core::files::canonicalize(first.path())
+                .unwrap()
+                .as_path()
+        )
     );
 
     let bump = |root: &Path, name: &str, version: &str| {
@@ -190,7 +217,11 @@ fn a_folder_refused_for_a_loaded_name_is_refused_before_anything_changes() {
     assert!(registry.load_unpacked(other.path()).is_err());
     assert_eq!(
         registry.source_folder("hello"),
-        Some(loaded.path().canonicalize().unwrap().as_path())
+        Some(
+            muxy_core::files::canonicalize(loaded.path())
+                .unwrap()
+                .as_path()
+        )
     );
 }
 

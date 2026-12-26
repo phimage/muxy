@@ -107,7 +107,7 @@ pub(crate) fn login_path() -> Option<&'static str> {
     #[cfg(unix)]
     {
         static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-        PATH.get_or_init(|| read_login_path(&crate::process::user_shell()))
+        PATH.get_or_init(|| read_login_path(&muxy_core::shell::user_shell()))
             .as_deref()
     }
     #[cfg(windows)]
@@ -184,12 +184,12 @@ pub(crate) fn find_program(
 fn program_in(folder: &Path, name: &str) -> Option<PathBuf> {
     let file = folder.join(name);
     if Path::new(name).extension().is_some() {
-        return (has_program_extension(&file) && crate::spawn::exists(&file)).then_some(file);
+        return (has_program_extension(&file) && muxy_core::shell::exists(&file)).then_some(file);
     }
     program_extensions()
         .into_iter()
         .map(|extension| folder.join(format!("{name}{extension}")))
-        .find(|file| crate::spawn::exists(file))
+        .find(|file| muxy_core::shell::exists(file))
 }
 
 #[cfg(windows)]

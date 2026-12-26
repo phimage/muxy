@@ -25,7 +25,7 @@ await muxy.files.write("notes/todo.md", readme.content + "\n- [ ] ship it");
 ```
 
 - Writes ask the user first; see [Permissions](permissions.md#runtime-prompts).
-- `delete` moves files to the Trash.
+- `delete` moves files to the Trash, or the Recycle Bin on Windows.
 - Reads and writes are limited to 5 MiB, and listings to 16,384 entries.
 - Subscribe to `file.changed` (with `files:read`) to hear about changes; see
   [Events](events.md).

@@ -13,7 +13,7 @@ pub mod process;
 pub mod project_icon;
 pub mod release;
 pub mod sha256;
-#[cfg(unix)]
+#[cfg_attr(windows, path = "shell_windows.rs")]
 pub mod shell;
 pub mod shortcuts;
 pub mod sync;

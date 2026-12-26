@@ -4,6 +4,7 @@ mod error;
 mod exec;
 mod locks;
 mod platform;
+#[cfg(unix)]
 mod process;
 mod references;
 mod registry;

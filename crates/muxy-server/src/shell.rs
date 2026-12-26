@@ -54,7 +54,7 @@ impl ShellIntegration {
             self.directory.as_os_str().to_owned(),
         );
         #[cfg(windows)]
-        if is_powershell(&request.program) {
+        if muxy_core::shell::is_powershell(&request.program) {
             request.args.extend([
                 "-NoExit".into(),
                 "-EncodedCommand".into(),
@@ -127,16 +127,6 @@ fn private_directory(path: &Path) -> io::Result<()> {
         }
         Ok(())
     }
-}
-
-#[cfg(windows)]
-pub(crate) fn is_powershell(program: &Path) -> bool {
-    program
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| {
-            name.eq_ignore_ascii_case("pwsh") || name.eq_ignore_ascii_case("powershell")
-        })
 }
 
 #[cfg(any(windows, test))]

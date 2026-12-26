@@ -252,6 +252,19 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_svg_draws_at_its_own_place_and_at_every_scale(cx: &mut TestAppContext) {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect y="1" width="2" height="1"/></svg>"#;
+        assert_eq!(inked_rows("lower half", svg, cx), Some((8..16).collect()));
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+            let drawn = cx.update(|cx| {
+                let key = SharedString::from("scaled");
+                super::tinted_svg(&key, svg.as_bytes(), px(13.0), black(), scale, cx).is_some()
+            });
+            assert!(drawn, "{scale}");
+        }
+    }
+
+    #[gpui::test]
     fn an_svg_that_cannot_be_read_gives_no_glyph(cx: &mut TestAppContext) {
         assert_eq!(inked_rows("broken", "<svg", cx), None);
         assert_eq!(inked_rows("empty", "", cx), None);

@@ -80,7 +80,7 @@ impl AppModel {
         };
         Coverage {
             overlay,
-            dialog: self.dialogs.is_open(),
+            dialog: self.dialogs.is_open() || self.extension_sheet_open(),
             composer,
         }
     }

@@ -306,7 +306,7 @@ impl AppModel {
             .as_ref()
             .is_some_and(|sheet| sheet.id == id)
         {
-            self.extensions.sheet = None;
+            self.set_extension_sheet(None, cx);
         }
     }
 
@@ -322,6 +322,15 @@ impl AppModel {
                 }
             }
         }
+    }
+
+    pub(super) fn set_extension_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
+        self.extensions.sheet = sheet;
+        cx.notify();
+    }
+
+    pub(crate) fn extension_sheet_open(&self) -> bool {
+        self.extensions.sheet.is_some()
     }
 
     fn prompt(
@@ -380,7 +389,10 @@ impl AppModel {
         );
         match sheet {
             Ok(sheet) => {
-                self.extensions.sheet = Some(Sheet::new(id, &call.owner, false, Box::new(sheet)));
+                self.set_extension_sheet(
+                    Some(Sheet::new(id, &call.owner, false, Box::new(sheet))),
+                    cx,
+                );
             }
             Err(error) => {
                 self.audit(&call, &request, "deny", None, Some("cancelled"));
@@ -419,7 +431,10 @@ impl AppModel {
         });
         match sheet {
             Ok(sheet) => {
-                self.extensions.sheet = Some(Sheet::new(id, &call.owner, false, Box::new(sheet)));
+                self.set_extension_sheet(
+                    Some(Sheet::new(id, &call.owner, false, Box::new(sheet))),
+                    cx,
+                );
                 self.await_consent(id, call, request, receiver, true, cx);
             }
             Err(error) => {
@@ -478,7 +493,7 @@ impl AppModel {
                         .as_ref()
                         .is_some_and(|sheet| sheet.id == id);
                     if answered {
-                        model.extensions.sheet = None;
+                        model.set_extension_sheet(None, cx);
                     }
                     if answered && model.call_live(&call, cx) {
                         if unconfirmed_trust {
@@ -606,7 +621,7 @@ impl AppModel {
         };
         match shown {
             Ok(handle) => {
-                self.extensions.sheet = Some(Sheet::new(id, &call.owner, true, handle));
+                self.set_extension_sheet(Some(Sheet::new(id, &call.owner, true, handle)), cx);
             }
             Err(error) => {
                 let error = if error.to_string().contains("parent") {
@@ -629,7 +644,7 @@ impl AppModel {
                         .as_ref()
                         .is_some_and(|sheet| sheet.id == id)
                     {
-                        model.extensions.sheet = None;
+                        model.set_extension_sheet(None, cx);
                     }
                     if model.call_live(&call, cx) {
                         let result =

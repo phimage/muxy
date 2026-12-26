@@ -204,6 +204,7 @@
 "Agents panel density" = "Agents panel density";
 "Agents panel icon" = "Agents panel icon";
 "Agents panel rows" = "Agents panel rows";
+"Agents start from PowerShell. Change the default shell in Settings → Local Server, then try again." = "Agents start from PowerShell. Change the default shell in Settings → Local Server, then try again.";
 "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again." = "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again.";
 "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy." = "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy.";
 "Alarm" = "Alarm";
@@ -966,6 +967,7 @@
 "Extension log writer is unavailable." = "Extension log writer is unavailable.";
 "Extension pages need WebKitGTK 4.1, which could not be loaded: %@" = "Extension pages need WebKitGTK 4.1, which could not be loaded: %@";
 "Extension pages need a desktop session to render in." = "Extension pages need a desktop session to render in.";
+"Extension pages need the Microsoft Edge WebView2 Runtime. Install it from %@ and restart Muxy. %@" = "Extension pages need the Microsoft Edge WebView2 Runtime. Install it from %@ and restart Muxy. %@";
 "Extension scripts are not available on this platform yet." = "Extension scripts are not available on this platform yet.";
 "Extension scripts need WebKitGTK 4.1, which could not be loaded: %@" = "Extension scripts need WebKitGTK 4.1, which could not be loaded: %@";
 "Extension updated." = "Extension updated.";

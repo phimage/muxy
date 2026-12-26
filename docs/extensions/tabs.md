@@ -118,7 +118,7 @@ Enabled extensions register these patterns automatically. One matching opener
 opens the file directly. If several match, Muxy shows a searchable chooser.
 The user can open once or turn on **Always use for this type** before selecting
 an opener. With no matching extension, local files are revealed in Finder (or
-the system file manager on Linux). Directories and files outside the project
+the system file manager on Linux and Windows). Directories and files outside the project
 also use the file manager. Remote files retain their remote-file actions.
 
 **Settings → General → Files** lists registrations and lets users add custom

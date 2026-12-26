@@ -147,7 +147,7 @@ fn shell_arguments(program: &Path) -> Vec<OsString> {
     }
     #[cfg(windows)]
     {
-        if crate::shell::is_powershell(program) {
+        if muxy_core::shell::is_powershell(program) {
             vec!["-NoLogo".into()]
         } else {
             Vec::new()
@@ -159,7 +159,7 @@ fn resolve_shell(settings: &ServerSettings) -> PathBuf {
     settings
         .default_shell
         .clone()
-        .unwrap_or_else(crate::process::user_shell)
+        .unwrap_or_else(muxy_core::shell::user_shell)
 }
 
 fn environment(
@@ -201,11 +201,6 @@ pub(crate) fn same_name(name: &OsStr, expected: &str) -> bool {
     } else {
         name == expected
     }
-}
-
-#[cfg(windows)]
-pub(crate) fn exists(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_dir())
 }
 
 const CHARSET_LOCALE_KEYS: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
@@ -555,7 +550,7 @@ mod windows_tests {
         if std::fs::symlink_metadata(&alias).is_err() {
             return;
         }
-        assert!(exists(&alias));
+        assert!(muxy_core::shell::exists(&alias));
         assert!(std::fs::metadata(&alias).is_err() || alias.is_file());
     }
 

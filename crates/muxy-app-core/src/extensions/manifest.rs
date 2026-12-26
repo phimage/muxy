@@ -663,7 +663,7 @@ impl Extension {
             let extension = Self {
                 name: name.into(),
                 version: version.into(),
-                directory: root.canonicalize().map_err(|e| e.to_string())?,
+                directory: muxy_core::files::canonicalize(&root).map_err(|e| e.to_string())?,
                 manifest: serde_json::from_value(manifest)
                     .map_err(|e| format!("invalid manifest: {e}"))?,
             };
@@ -682,10 +682,7 @@ impl Extension {
         {
             return Err(format!("'{relative}' escapes the extension directory"));
         }
-        let path = self
-            .directory
-            .join(path)
-            .canonicalize()
+        let path = muxy_core::files::canonicalize(&self.directory.join(path))
             .map_err(|_| format!("'{relative}' was not found"))?;
         if !path.starts_with(&self.directory) {
             return Err(format!("'{relative}' escapes the extension directory"));

@@ -174,10 +174,11 @@ flowchart LR
 
 ## Extensions and web views
 
-- Web views are native WebKit views and stay alive while hidden. They have no
+- Web views are native WebKit views, or WebView2 on Windows, and stay alive while hidden. They have no
   terminal or server state.
 - The app loads extensions, enforces their permissions, and asks before
-  sensitive actions. Their scripts run in JavaScriptCore on their own threads.
+  sensitive actions. Their scripts run on their own threads,
+  in JavaScriptCore on macOS and Linux and in QuickJS on Windows.
 - File, Git, and process work goes through the server. Extension web requests
   run in the app and can't reach the local machine or private networks.
 - The marketplace is the `muxy-app/extensions` repository on GitHub. The app

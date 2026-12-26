@@ -1,7 +1,7 @@
-#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 use std::fs::File;
 use std::io;
-#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -44,10 +44,11 @@ impl Source {
 
 fn relative_path(relative: &str) -> io::Result<&Path> {
     let relative = Path::new(relative.trim_start_matches('/'));
-    if relative
-        .components()
-        .any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))
-    {
+    if relative.components().any(|part| match part {
+        Component::Normal(name) => cfg!(windows) && name.as_encoded_bytes().contains(&b':'),
+        Component::CurDir => false,
+        _ => true,
+    }) {
         return Err(io::Error::other("asset path escapes its content root"));
     }
     Ok(relative)
@@ -65,7 +66,7 @@ pub fn resolve(root: &Path, relative: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 pub(super) fn read(root: &Path, relative: &str) -> io::Result<(Vec<u8>, &'static str)> {
     let path = resolve(root, relative)?;
     let file = File::open(&path)?;
@@ -80,7 +81,7 @@ pub(super) fn read(root: &Path, relative: &str) -> io::Result<(Vec<u8>, &'static
     Ok((bytes, mime(&path)))
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows, test))]
 fn mime(path: &Path) -> &'static str {
     match path
         .extension()

@@ -82,21 +82,20 @@ impl AppModel {
         if picker.attempt != 0 {
             return;
         }
-        if let Some(reason) = self.capabilities.reason(Feature::CommandLineTool) {
-            self.fail_extension_agent(reason.into_owned(), cx);
-            return;
-        }
         self.extensions.next += 1;
         let attempt = self.extensions.next;
         if let Some(Overlay::ExtensionAgent(picker)) = &mut self.overlay {
             picker.attempt = attempt;
         }
-        match Self::muxy_for_agents() {
-            CliPlan::Ready(directory) => {
+        let plan = Self::muxy_for_agents();
+        let missing = self.capabilities.reason(Feature::CommandLineTool);
+        match (plan, missing) {
+            (CliPlan::Ready(directory), _) => {
                 self.launch_extension_agent(provider, directory, attempt, cx);
             }
-            CliPlan::Unavailable(reason) => self.fail_extension_agent(reason, cx),
-            CliPlan::AskToInstall => self.ask_to_install_muxy(provider, attempt, cx),
+            (_, Some(reason)) => self.fail_extension_agent(reason.into_owned(), cx),
+            (CliPlan::Unavailable(reason), None) => self.fail_extension_agent(reason, cx),
+            (CliPlan::AskToInstall, None) => self.ask_to_install_muxy(provider, attempt, cx),
         }
     }
 
@@ -117,8 +116,8 @@ impl AppModel {
             });
         let unbundled = current
             .ok()
-            .filter(|_| cfg!(debug_assertions))
-            .map(|path| path.with_file_name("muxy"))
+            .filter(|_| cfg!(any(debug_assertions, windows)))
+            .map(|path| muxy_core::executable::sibling(&path, "muxy"))
             .filter(|path| path.is_file());
         authoring::plan_cli(
             tool,
@@ -231,16 +230,12 @@ impl AppModel {
         self.start_extension_agent_at(provider, task, root, &executable, muxy_directory, cx)
     }
 
-    #[cfg(not(windows))]
     fn local_shell(&self) -> PathBuf {
-        use std::os::unix::ffi::OsStrExt;
         self.server_preferences
             .document
             .as_ref()
             .and_then(|settings| settings.default_shell.as_ref())
-            .map_or_else(muxy_core::shell::user_shell, |shell| {
-                std::ffi::OsStr::from_bytes(&shell.0).into()
-            })
+            .map_or_else(muxy_core::shell::user_shell, |shell| shell.clone().into())
     }
 
     fn start_extension_agent_at(
@@ -257,12 +252,17 @@ impl AppModel {
             AgentTask::Settings { profile } => Some(profile.as_path()),
             _ => None,
         };
-        #[cfg(not(windows))]
         if !authoring::reads_launch_line(&self.local_shell()) {
-            return Err(tr!(
-                "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again."
-            )
-            .to_string());
+            let reason = if cfg!(windows) {
+                tr!(
+                    "Agents start from PowerShell. Change the default shell in Settings → Local Server, then try again."
+                )
+            } else {
+                tr!(
+                    "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again."
+                )
+            };
+            return Err(reason.to_string());
         }
         let command =
             authoring::launch_line(provider, executable, &start.prompt, muxy_directory, profile);
@@ -613,7 +613,8 @@ impl AppModel {
     fn load_extension_folder(path: PathBuf, cx: &mut Context<Self>) -> Task<Result<Value, String>> {
         let reading = crate::extensions::io::run(move || {
             let extension = Extension::load(&path)?;
-            let folder = path.canonicalize().map_err(|error| error.to_string())?;
+            let folder =
+                muxy_core::files::canonicalize(&path).map_err(|error| error.to_string())?;
             Ok((extension.name, folder))
         });
         cx.spawn(async move |model, cx| {

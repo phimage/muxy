@@ -6,9 +6,9 @@ pub use regions::{Covers, Grips, SurfaceRegions};
 pub mod assets;
 #[cfg(target_os = "macos")]
 pub(crate) mod host;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod queue;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod rules;
 
 use std::path::Path;
@@ -24,20 +24,25 @@ use assets::Source;
 pub(crate) mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 mod unsupported;
+#[cfg(windows)]
+mod webview2;
 #[cfg(target_os = "linux")]
 use linux as backend;
 #[cfg(target_os = "macos")]
 use macos as backend;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 use unsupported as backend;
+#[cfg(windows)]
+use webview2 as backend;
 
 pub use backend::CAPABILITY;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Failure {
     MissingWebKit(String),
+    MissingWebView2(String),
     Native(String),
 }
 

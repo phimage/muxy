@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use muxy_app_core::extensions::workspace;
@@ -15,7 +15,21 @@ use crate::views::overlays::Overlay;
 fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(state_with_home());
     let (model, cx) = launch(boot, cx);
-    model.update(cx, |model, _| model.ai.installed = PROVIDERS.to_vec());
+    let shell = if cfg!(windows) {
+        "powershell.exe"
+    } else {
+        "/bin/sh"
+    };
+    model.update(cx, |model, _| {
+        model.ai.installed = PROVIDERS.to_vec();
+        model.server_preferences.document = Some(muxy_protocol::ServerSettingsDoc {
+            default_shell: Some(PathBuf::from(shell).into()),
+            history_budget_bytes: 1024 * 1024,
+            shell_integration: true,
+            resume_programs: None,
+            resume_allowlist: None,
+        });
+    });
     (model, cx)
 }
 
@@ -477,7 +491,10 @@ fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let hello = folder.path().join("hello");
     write_package(&hello, "hello", "1.0.0");
-    let path = hello.canonicalize().unwrap().display().to_string();
+    let path = muxy_core::files::canonicalize(&hello)
+        .unwrap()
+        .display()
+        .to_string();
     call(&model, cx, "extension.load", json!({"path": path})).unwrap();
     model.update(cx, |model, _| {
         let errors = &mut model.extensions.registry.errors;

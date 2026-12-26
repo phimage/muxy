@@ -28,6 +28,7 @@ pub(super) const NOT_MAIN_DOCUMENT: &str = "message is not from the registered m
 pub(super) const INVALID_MESSAGE: &str = "invalid JSON message";
 pub(super) const REQUEST_LIMIT: &str = "webview request limit exceeded";
 pub(super) const QUEUE_FULL: &str = "webview request queue full";
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) const DOCUMENT_RETIRED: &str = "document retired";
 pub(super) const INVALID_RESPONSE: &str = "invalid host response";
 
@@ -43,7 +44,7 @@ pub(super) fn admits_message(bytes: usize, pending: usize) -> bool {
     bytes <= MAX_MESSAGE_BYTES && pending < MAX_PENDING_REPLIES
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", windows, test))]
 pub(super) fn origin(url: &str) -> Option<(&str, &str)> {
     let (scheme, rest) = url.split_once(':')?;
     let host = rest
@@ -53,7 +54,7 @@ pub(super) fn origin(url: &str) -> Option<(&str, &str)> {
     Some((scheme, host))
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", windows, test))]
 pub(super) fn path(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
     let rest = rest.split(['?', '#']).next().unwrap_or("");

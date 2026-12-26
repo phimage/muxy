@@ -234,7 +234,9 @@ fn reload_step(name: &str, round: u32, out: &mut impl Write) -> Result<bool, Box
 }
 
 fn build(folder: &Path, runner: &str) -> Option<Vec<String>> {
-    let output = match Command::new(runner)
+    let search: Vec<_> =
+        std::env::var_os("PATH").map_or_default(|path| std::env::split_paths(&path).collect());
+    let output = match package_command(runner, &search)
         .args(["run", "build"])
         .current_dir(folder)
         .output()
@@ -250,6 +252,11 @@ fn build(folder: &Path, runner: &str) -> Option<Vec<String>> {
     );
     let lines: Vec<_> = text.lines().map(str::to_owned).collect();
     Some(lines[lines.len().saturating_sub(BUILD_LINES)..].to_vec())
+}
+
+fn package_command(runner: &str, search: &[PathBuf]) -> Command {
+    muxy_core::executable::find_program(search, runner)
+        .map_or_else(|| Command::new(runner), Command::new)
 }
 
 fn log_lines(name: &str) -> Vec<String> {
@@ -352,6 +359,19 @@ mod tests {
         assert_eq!(runner(folder.path()), "npm");
         fs::write(folder.path().join("pnpm-lock.yaml"), "")?;
         assert_eq!(runner(folder.path()), "pnpm");
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_package_manager_installed_as_a_batch_file_runs() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        fs::write(folder.path().join("muxy-test-runner.cmd"), "@exit /b 7\r\n")?;
+        let search = [folder.path().to_owned()];
+        let status = package_command("muxy-test-runner", &search)
+            .args(["run", "build"])
+            .status()?;
+        assert_eq!(status.code(), Some(7));
         Ok(())
     }
 

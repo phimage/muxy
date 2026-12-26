@@ -167,6 +167,9 @@ pub(crate) fn shell_quote(text: &str) -> String {
     quoted
 }
 
+#[cfg(windows)]
+pub use muxy_core::shell::is_powershell as reads_launch_line;
+
 #[cfg(not(windows))]
 pub fn reads_launch_line(shell: &Path) -> bool {
     let name = shell

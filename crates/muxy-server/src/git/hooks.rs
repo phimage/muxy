@@ -193,7 +193,7 @@ fn run_hook(command: &mut Command, timeout: Duration) -> std::result::Result<(),
 
 #[cfg(unix)]
 fn script(command: &str) -> Command {
-    let mut process = Command::new(crate::process::user_shell());
+    let mut process = Command::new(muxy_core::shell::user_shell());
     process.args(["-c", command]);
     process
 }

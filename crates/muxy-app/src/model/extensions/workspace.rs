@@ -563,15 +563,13 @@ impl AppModel {
         let Some(relative) = args["directory"].as_str() else {
             return Ok(None);
         };
-        let root = self
+        let project = self
             .state
             .current_project()
-            .ok_or_else(|| "no project is open".to_owned())?
-            .directory
-            .canonicalize()
+            .ok_or_else(|| "no project is open".to_owned())?;
+        let root = muxy_core::files::canonicalize(&project.directory)
             .map_err(|error| error.to_string())?;
-        root.join(relative.trim_start_matches('/'))
-            .canonicalize()
+        muxy_core::files::canonicalize(&root.join(relative.trim_start_matches('/')))
             .ok()
             .filter(|path| path.starts_with(&root) && path.is_dir())
             .map(Some)

@@ -1,7 +1,6 @@
-#![cfg(not(windows))]
-
 use super::*;
 
+#[cfg(not(windows))]
 #[muxy_ui::test]
 fn popovers_mark_the_area_they_cover(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));

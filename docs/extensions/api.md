@@ -163,6 +163,9 @@ const result = await muxy.exec({ shell: "ls | wc -l" });
 
 - Runs on the project's server, in the project folder, with your login `PATH`
   and `MUXY_EXTENSION_ID` set.
+- `shell` runs in `/bin/sh` on macOS and Linux and in `cmd.exe` on
+  Windows. Programs such as `sh`, `ls`, or `grep` may be missing on Windows, so
+  prefer the array form with a program that exists everywhere.
 - Options: `cwd`, `env`, `stdin`, `timeoutMs` (default 30 s, up to 300 s).
 - Output is capped at 4 MiB per stream.
 - `execAsync(...)` returns `{ id, result, cancel }` right away, so a page or

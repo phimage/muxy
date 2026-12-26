@@ -125,6 +125,26 @@ fn deleting_the_last_project_notifies_subscribers_but_required_home_rejects_cons
 }
 
 #[muxy_ui::test]
+fn a_permission_prompt_hides_pages_until_it_is_answered(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    let hidden = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            let coverage = model.coverage();
+            [coverage.hides_webviews(), coverage.hides_overlay_webviews()]
+        })
+    };
+    assert_eq!(hidden(cx), [false; 2]);
+    view.update(cx, |model, cx| {
+        let sheet = consent::Sheet::new(1, "tester", false, Box::new(()));
+        model.set_extension_sheet(Some(sheet), cx);
+    });
+    assert_eq!(hidden(cx), [true; 2]);
+    view.update(cx, |model, cx| model.set_extension_sheet(None, cx));
+    assert_eq!(hidden(cx), [false; 2]);
+}
+
+#[muxy_ui::test]
 fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     let (state, [a, b, c]) = three_tabs();
     let (boot, _requests) = stub_boot(state);

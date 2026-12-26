@@ -17,10 +17,22 @@ pub enum Event {
 #[cfg_attr(target_os = "linux", path = "javascript/linux.rs")]
 mod api;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-mod jsc;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-mod unsupported;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use jsc::{CAPABILITY, Script, is_async_function_body, probe};
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub use unsupported::{CAPABILITY, Script, is_async_function_body, probe};
+#[path = "javascript/jsc.rs"]
+mod engine;
+#[cfg(all(windows, target_env = "msvc"))]
+#[path = "javascript/quickjs.rs"]
+mod engine;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "linux",
+    all(windows, target_env = "msvc")
+))]
+mod script;
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    all(windows, target_env = "msvc")
+)))]
+#[path = "javascript/unsupported.rs"]
+mod script;
+pub use script::{CAPABILITY, Script, is_async_function_body, probe};

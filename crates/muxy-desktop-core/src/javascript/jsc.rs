@@ -6,17 +6,13 @@
     )
 )]
 
-use std::cell::RefCell;
 use std::ptr;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
-    mpsc,
 };
-use std::time::Duration;
 
-use muxy_core::capability::Capability;
-
+pub(super) use super::api::load;
 use super::api::{
     self, JSCheckScriptSyntax, JSContextGetGlobalObject, JSContextRef, JSEvaluateScript,
     JSGlobalContextCreate, JSGlobalContextRef, JSGlobalContextRelease,
@@ -25,90 +21,11 @@ use super::api::{
     JSStringRelease, JSValueIsNumber, JSValueMakeString, JSValueRef, JSValueToNumber,
     JSValueToStringCopy, kJSPropertyAttributeDontDelete, kJSPropertyAttributeReadOnly,
 };
-use super::{Call, Event};
 
-const RETRY: Duration = Duration::from_millis(16);
-const MAX_DELAY_MS: f64 = 86_400_000.0;
 const WATCHDOG_PERIOD: f64 = 0.1;
 
-pub const CAPABILITY: Capability = Capability::Supported;
-
-pub fn probe() -> Capability {
-    match api::load() {
-        Ok(()) => Capability::Supported,
-        Err(reason) => Capability::Unavailable(reason),
-    }
-}
-
-#[derive(Debug)]
-pub struct Script {
-    input: mpsc::Sender<String>,
-    cancelled: Arc<AtomicBool>,
-}
-
-impl Script {
-    pub fn start(source: String) -> std::io::Result<(Self, async_channel::Receiver<Event>)> {
-        let (input, scripts) = mpsc::channel::<String>();
-        let (events, receiver) = async_channel::bounded(64);
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let stop = cancelled.clone();
-        std::thread::Builder::new()
-            .name("extension-script".into())
-            .spawn(move || {
-                if let Err(error) = api::load() {
-                    let _ = events.try_send(Event::Error(error));
-                    return;
-                }
-                HOST.with(|host| {
-                    *host.borrow_mut() = Some(Host {
-                        events: events.clone(),
-                        cancelled: stop.clone(),
-                    });
-                });
-                let context = Context::new(&stop);
-                if let Err(error) = context.evaluate(&source) {
-                    let _ = events.try_send(Event::Error(error));
-                }
-                let mut wait = context.tick();
-                while !stop.load(Ordering::Acquire) {
-                    let next = match wait {
-                        Some(wait) => scripts.recv_timeout(wait),
-                        None => scripts
-                            .recv()
-                            .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
-                    };
-                    match next {
-                        Ok(script) => {
-                            if let Err(error) = context.evaluate(&script) {
-                                let _ = events.try_send(Event::Error(error));
-                            }
-                        }
-                        Err(mpsc::RecvTimeoutError::Timeout) => {}
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    }
-                    wait = context.tick();
-                }
-                HOST.with(|host| host.borrow_mut().take());
-            })?;
-        Ok((Self { input, cancelled }, receiver))
-    }
-
-    pub fn evaluate(&self, source: String) {
-        let _ = self.input.send(source);
-    }
-}
-
-impl Drop for Script {
-    fn drop(&mut self) {
-        self.cancelled.store(true, Ordering::Release);
-    }
-}
-
-pub fn is_async_function_body(body: &str) -> bool {
-    if api::load().is_err() {
-        return false;
-    }
-    let program = JsString::new(&format!("(async () => {{\n{body}\n}});"));
+pub(super) fn parses(program: &str) -> bool {
+    let program = JsString::new(program);
     unsafe {
         let context = JSGlobalContextCreate(ptr::null_mut());
         let parses = JSCheckScriptSyntax(context, program.0, ptr::null_mut(), 1, ptr::null_mut());
@@ -116,13 +33,6 @@ pub fn is_async_function_body(body: &str) -> bool {
         parses
     }
 }
-
-struct Host {
-    events: async_channel::Sender<Event>,
-    cancelled: Arc<AtomicBool>,
-}
-
-thread_local! { static HOST: RefCell<Option<Host>> = const { RefCell::new(None) }; }
 
 struct JsString(JSStringRef);
 
@@ -154,10 +64,10 @@ impl Drop for JsString {
     }
 }
 
-struct Context(JSGlobalContextRef);
+pub(super) struct Context(JSGlobalContextRef);
 
 impl Context {
-    fn new(stop: &Arc<AtomicBool>) -> Self {
+    pub(super) fn new(stop: &Arc<AtomicBool>) -> Self {
         unsafe {
             let context = Self(JSGlobalContextCreate(ptr::null_mut()));
             api::set_execution_time_limit(
@@ -180,7 +90,7 @@ impl Context {
         }
     }
 
-    fn evaluate(&self, source: &str) -> Result<(), String> {
+    pub(super) fn evaluate(&self, source: &str) -> Result<(), String> {
         self.value(source).map(|_| ())
     }
 
@@ -204,18 +114,12 @@ impl Context {
         }
     }
 
-    fn tick(&self) -> Option<Duration> {
-        let Ok(value) = self.value("globalThis.__muxyTick?.()") else {
-            return Some(RETRY);
-        };
-        let milliseconds = unsafe {
-            if value.is_null() || !JSValueIsNumber(self.0, value) {
-                return None;
-            }
-            JSValueToNumber(self.0, value, ptr::null_mut())
-        };
-        (milliseconds >= 0.0)
-            .then(|| Duration::from_secs_f64(milliseconds.min(MAX_DELAY_MS) / 1000.0))
+    pub(super) fn number(&self, source: &str) -> Result<Option<f64>, String> {
+        let value = self.value(source)?;
+        Ok(unsafe {
+            (!value.is_null() && JSValueIsNumber(self.0, value))
+                .then(|| JSValueToNumber(self.0, value, ptr::null_mut()))
+        })
     }
 }
 
@@ -254,78 +158,7 @@ unsafe extern "C-unwind" fn dispatch(
     arguments: *mut JSValueRef,
     _: *mut JSValueRef,
 ) -> JSValueRef {
-    let response = if count == 1 {
-        let request = unsafe { value_text(context, *arguments) };
-        HOST.with(|host| {
-            let host = host.borrow();
-            let host = host.as_ref()?;
-            if request.len() > 8 * 1024 * 1024 || host.cancelled.load(Ordering::Acquire) {
-                return None;
-            }
-            let (reply, result) = mpsc::sync_channel(1);
-            host.events
-                .try_send(Event::Call(Call { request, reply }))
-                .ok()?;
-            loop {
-                match result.recv_timeout(Duration::from_millis(50)) {
-                    Ok(response) => return Some(response),
-                    Err(mpsc::RecvTimeoutError::Disconnected) => return None,
-                    Err(mpsc::RecvTimeoutError::Timeout)
-                        if host.cancelled.load(Ordering::Acquire) =>
-                    {
-                        return None;
-                    }
-                    Err(mpsc::RecvTimeoutError::Timeout) => (),
-                }
-            }
-        })
-    } else {
-        None
-    };
-    let response = JsString::new(
-        response
-            .as_deref()
-            .unwrap_or(r#"{"ok":false,"error":"script is no longer active"}"#),
-    );
+    let request = (count == 1).then(|| unsafe { value_text(context, *arguments) });
+    let response = JsString::new(&super::script::answer(request));
     unsafe { JSValueMakeString(context, response.0) }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn run(source: &'static str, stop_after: Option<Duration>) -> Option<bool> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let (done, finished) = mpsc::channel();
-        let flag = stop.clone();
-        std::thread::spawn(move || {
-            let context = Context::new(&flag);
-            let _ = done.send(context.evaluate(source).is_err());
-        });
-        if let Some(after) = stop_after {
-            std::thread::sleep(after);
-            stop.store(true, Ordering::Release);
-        }
-        finished.recv_timeout(Duration::from_secs(10)).ok()
-    }
-
-    #[test]
-    fn stopping_ends_a_script_that_never_returns() {
-        if api::load().is_err() {
-            return;
-        }
-        assert_eq!(
-            run("for (;;) {}", Some(Duration::from_millis(300))),
-            Some(true)
-        );
-    }
-
-    #[test]
-    fn a_long_script_that_is_not_stopped_runs_to_the_end() {
-        if api::load().is_err() {
-            return;
-        }
-        let source = "const end = Date.now() + 400; while (Date.now() < end) {}";
-        assert_eq!(run(source, None), Some(false));
-    }
 }

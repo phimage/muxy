@@ -101,8 +101,10 @@ fn references<'a>(node: roxmltree::Node<'a, 'a>) -> Vec<&'a str> {
     ids
 }
 
-pub fn fitted_document(bytes: &[u8], side: u32) -> Vec<u8> {
+pub fn fitted_document(bytes: &[u8], pixels: u32) -> Vec<u8> {
     use std::fmt::Write as _;
+    const GPUI_SVG_SCALE: f64 = 2.0;
+    let side = f64::from(pixels) / GPUI_SVG_SCALE;
     let mut document = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}"><image width="{side}" height="{side}" href="data:image/svg+xml,"#
     );
@@ -114,11 +116,10 @@ pub fn fitted_document(bytes: &[u8], side: u32) -> Vec<u8> {
 }
 
 pub fn page_icon(bytes: &[u8]) -> Option<gpui::Image> {
-    const GPUI_SVG_SCALE: u32 = 2;
     within_budget(bytes).then(|| {
         gpui::Image::from_bytes(
             gpui::ImageFormat::Svg,
-            fitted_document(bytes, PAGE_ICON_SIDE / GPUI_SVG_SCALE),
+            fitted_document(bytes, PAGE_ICON_SIDE),
         )
     })
 }

@@ -632,7 +632,7 @@ impl AppModel {
             .as_ref()
             .is_some_and(|sheet| sheet.owner == owner)
         {
-            self.extensions.sheet = None;
+            self.set_extension_sheet(None, cx);
         }
         let waiting = std::mem::take(&mut self.extensions.waiting);
         for waiting in waiting {
@@ -753,7 +753,7 @@ impl AppModel {
         for owner in self.extensions.registry.extensions.keys() {
             *self.extensions.epochs.entry(owner.clone()).or_default() += 1;
         }
-        self.extensions.sheet = None;
+        self.set_extension_sheet(None, cx);
         for waiting in self.extensions.waiting.drain(..).collect::<Vec<_>>() {
             self.fail_waiting(waiting, "extension runtime stopped", cx);
         }

@@ -8,6 +8,8 @@ use muxy_ui::{ServiceError, Support};
 use super::AppModel;
 use crate::l10n::tr;
 
+const WEBVIEW2_DOWNLOAD: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+
 pub(crate) trait UnavailableReason {
     fn reason(self) -> String;
 }
@@ -26,6 +28,13 @@ impl UnavailableReason for WebviewFailure {
                 error
             )
             .to_string(),
+            Self::MissingWebView2(error) => tr!(
+                "Extension pages need the Microsoft Edge WebView2 Runtime. Install it from %@ and restart Muxy. %@",
+                WEBVIEW2_DOWNLOAD,
+                error
+            )
+            .trim_end()
+            .to_owned(),
             Self::Native(error) => error,
         }
     }

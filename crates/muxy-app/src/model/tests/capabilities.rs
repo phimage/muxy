@@ -191,8 +191,6 @@ fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestApp
 fn windows_reports_why_each_missing_feature_is_unavailable() {
     let backends = crate::model::capabilities::backends();
     for feature in [
-        Feature::ExtensionScripts,
-        Feature::ExtensionWebviews,
         Feature::QuickTerminal,
         Feature::ClipboardImages,
         Feature::CommandLineTool,
@@ -206,7 +204,13 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
             Some(feature.unsupported_reason())
         );
     }
-    assert!(backends.has_backend(Feature::Notifications));
+    for feature in [
+        Feature::Notifications,
+        Feature::ExtensionScripts,
+        Feature::ExtensionWebviews,
+    ] {
+        assert!(backends.has_backend(feature), "{feature:?}");
+    }
 }
 
 #[muxy_ui::test]

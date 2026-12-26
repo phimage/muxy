@@ -9,5 +9,4 @@ pub mod pictures;
 pub mod publish;
 
 #[cfg(test)]
-#[cfg(not(windows))]
 mod tests;
