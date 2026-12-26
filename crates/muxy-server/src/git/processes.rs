@@ -449,10 +449,10 @@ mod tests {
             .spawn()
             .unwrap();
         let mut output = BufReader::new(working.stdout.take().unwrap());
-        let mut line = String::new();
-        while line.trim().is_empty() {
+        let mut line = Vec::new();
+        while line.trim_ascii().is_empty() {
             line.clear();
-            assert_ne!(output.read_line(&mut line).unwrap(), 0);
+            assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
         }
         let aside = aside_path(&folder, 6).unwrap();
         let busy = check_unused(&folder, &aside);
