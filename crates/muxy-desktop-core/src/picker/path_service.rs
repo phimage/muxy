@@ -2,28 +2,61 @@ use std::env::home_dir;
 
 pub(crate) const PARENT_ROW: &str = "..";
 
-pub fn from_native(path: &str) -> String {
-    if cfg!(windows) {
-        from_windows(path)
-    } else {
-        path.to_owned()
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathStyle {
+    Posix,
+    Windows,
+}
+
+impl PathStyle {
+    pub fn local() -> Self {
+        if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Posix
+        }
     }
+
+    pub fn of(home: &str) -> Self {
+        if drive(home).is_some() || home.starts_with("\\\\") {
+            Self::Windows
+        } else {
+            Self::Posix
+        }
+    }
+
+    pub fn from_native(self, path: &str) -> String {
+        match self {
+            Self::Windows => from_windows(path),
+            Self::Posix => path.to_owned(),
+        }
+    }
+
+    pub fn to_native(self, path: &str) -> String {
+        match self {
+            Self::Windows => to_windows(path),
+            Self::Posix => path.to_owned(),
+        }
+    }
+
+    pub(crate) fn shown(self, path: &str) -> String {
+        match self {
+            Self::Windows => shown_on_windows(path),
+            Self::Posix => path.to_owned(),
+        }
+    }
+}
+
+pub fn from_native(path: &str) -> String {
+    PathStyle::local().from_native(path)
 }
 
 pub fn to_native(path: &str) -> String {
-    if cfg!(windows) {
-        to_windows(path)
-    } else {
-        path.to_owned()
-    }
+    PathStyle::local().to_native(path)
 }
 
 pub(crate) fn shown(path: &str) -> String {
-    if cfg!(windows) {
-        shown_on_windows(path)
-    } else {
-        path.to_owned()
-    }
+    PathStyle::local().shown(path)
 }
 
 fn drive(path: &str) -> Option<char> {
@@ -136,6 +169,7 @@ impl PathState {
 #[derive(Debug, Clone)]
 pub struct PathService {
     pub(crate) home_directory: String,
+    pub(crate) style: PathStyle,
 }
 
 impl Default for PathService {
@@ -144,13 +178,15 @@ impl Default for PathService {
             home_directory: standardize(&from_native(
                 &home_dir().unwrap_or_else(|| "/".into()).to_string_lossy(),
             )),
+            style: PathStyle::local(),
         }
     }
 }
 
 impl PathService {
     pub(crate) fn state(&self, input: &str) -> PathState {
-        let input = from_native(input);
+        let shown = |path: &str| self.style.shown(path);
+        let input = self.style.from_native(input);
         let trimmed = input.trim();
         let confirm_path = self.confirm_path(trimmed);
         let directory_path = self.directory_path(trimmed, &confirm_path);
@@ -168,7 +204,7 @@ impl PathService {
     }
 
     pub(crate) fn expanded_path(&self, path: &str) -> String {
-        let path = from_native(path);
+        let path = self.style.from_native(path);
         let trimmed = path.trim();
         if trimmed == "~" {
             return self.home_directory.clone();
@@ -196,7 +232,7 @@ impl PathService {
         } else {
             standardized
         };
-        shown(&if display.ends_with('/') {
+        self.style.shown(&if display.ends_with('/') {
             display
         } else {
             format!("{display}/")

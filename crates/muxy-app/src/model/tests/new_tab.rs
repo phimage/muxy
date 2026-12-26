@@ -999,6 +999,92 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
 }
 
 #[muxy_ui::test]
+fn projects_on_a_windows_server_are_added_by_their_windows_path(cx: &mut TestAppContext) {
+    use crate::views::project_picker::ProjectPicker;
+    use muxy_desktop_core::picker::path_service::TypedPathState;
+    use muxy_desktop_core::picker::remote::RemoteFolders;
+
+    let server = ServerId::new();
+    let (boot, _requests, _remotes) =
+        remote_boot(state_with_project(), vec![servers::entry(server, "winbox")]);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.connect_on_demand(server, cx);
+        let generation = model.generation(server);
+        model.receive((server, generation, Update::Connected(vec![])), cx);
+        let mut page = servers::page(2, &[]);
+        page.home_directory = muxy_protocol::ServerPath::from(r"C:\Users\dev");
+        model.receive((server, generation, Update::Catalog(Ok(page))), cx);
+    });
+    let show = |cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| {
+            let folders = RemoteFolders::new(
+                "winbox".into(),
+                r"C:\Users\dev",
+                |_| Ok(vec![]),
+                |path, _| {
+                    Ok(if path.eq_ignore_ascii_case(r"D:\work\app") {
+                        TypedPathState::Directory
+                    } else {
+                        TypedPathState::Missing
+                    })
+                },
+                |_, _| Ok(()),
+            );
+            let picker = cx.new(|cx| {
+                ProjectPicker::remote(
+                    Purpose::AddProject,
+                    folders,
+                    vec![],
+                    model.theme.clone(),
+                    model.metrics,
+                    cx,
+                )
+            });
+            model.show_project_picker(server, picker, cx);
+        });
+        load_folders(cx);
+    };
+
+    show(cx);
+    replace_query(cx, "/Users/me/app");
+    load_folders(cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.projects().len(), 1);
+        assert!(matches!(model.overlay, Some(Overlay::Projects { .. })));
+    });
+
+    replace_query(cx, r"D:\work\app");
+    load_folders(cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let added = view.read_with(cx, |model, _| {
+        let current = model.state.current_project().expect("project");
+        assert!(model.overlay.is_none());
+        assert_eq!(current.server_id, server);
+        assert_eq!(current.name, "app");
+        assert_eq!(current.directory, std::path::Path::new(r"D:\work\app"));
+        current.id
+    });
+
+    show(cx);
+    replace_query(cx, "d:/Work/App/");
+    load_folders(cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        let current = model.state.current_project().expect("project");
+        assert_eq!(model.state.projects().len(), 2);
+        assert_eq!(current.id, added);
+        assert_eq!(current.tabs.len(), 2);
+    });
+}
+
+#[muxy_ui::test]
 fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);

@@ -7,7 +7,7 @@ use muxy_app_core::extension_link::ExtensionLink;
 use muxy_app_core::session_link::SessionLink;
 use muxy_app_core::{ProjectStatus, ServerId, settings::Keymap};
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
-use muxy_desktop_core::picker::path_service::{self, DirectoryItem, TypedPathState};
+use muxy_desktop_core::picker::path_service::{self, DirectoryItem, PathStyle, TypedPathState};
 use muxy_desktop_core::picker::remote::RemoteFolders;
 use muxy_desktop_core::picker::search::{SearchService, Snapshot};
 use muxy_desktop_core::picker::session::{InputMode, LoadState, Session};
@@ -821,12 +821,24 @@ impl AppModel {
         self.show_project_picker(server, picker, cx);
     }
 
+    fn path_style(&self, server: ServerId) -> PathStyle {
+        if server.is_local() {
+            return PathStyle::local();
+        }
+        self.state
+            .server_home_directory(server)
+            .map_or(PathStyle::Posix, |home| {
+                PathStyle::of(&home.to_string_lossy())
+            })
+    }
+
     fn project_paths(&self, server: ServerId) -> Vec<String> {
+        let style = self.path_style(server);
         self.state
             .projects()
             .iter()
             .filter(|project| project.server_id == server && self.project_shown(project))
-            .map(|project| path_service::from_native(&project.directory.to_string_lossy()))
+            .map(|project| style.from_native(&project.directory.to_string_lossy()))
             .collect()
     }
 
@@ -947,7 +959,7 @@ impl AppModel {
             return;
         };
         let generation = picker.read(cx).generation;
-        let path = path.to_owned();
+        let path = folders.native(path);
         let checked_path = path.clone();
         let checking = folders.clone();
         let job = self.extensions.reserve_job();
@@ -1205,12 +1217,12 @@ impl AppModel {
     }
 
     fn project_at(&self, server: ServerId, path: &str) -> Option<muxy_app_core::ProjectId> {
+        let style = self.path_style(server);
         let key = |path: &str| {
-            let path = path_service::standardize(&path_service::from_native(path));
-            if cfg!(windows) && server == ServerId::local() {
-                path.to_lowercase()
-            } else {
-                path
+            let path = path_service::standardize(&style.from_native(path));
+            match style {
+                PathStyle::Windows => path.to_lowercase(),
+                PathStyle::Posix => path,
             }
         };
         let projects = || {

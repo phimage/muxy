@@ -1,7 +1,7 @@
 use muxy_core::tr_key;
 
 use super::navigator::Navigator;
-use super::path_service::{DirectoryItem, PathService, PathState, TypedPathState};
+use super::path_service::{DirectoryItem, PathService, PathState, PathStyle, TypedPathState};
 use crate::picker::search::{SearchResult, Snapshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,9 +84,11 @@ impl Session {
     }
 
     pub fn remote(home: &str, project_paths: Vec<String>) -> Self {
-        let home = super::path_service::standardize(home);
+        let style = PathStyle::of(home);
+        let home = super::path_service::standardize(&style.from_native(home));
         let mut session = Self::new(&home, project_paths);
         session.path_service.home_directory.clone_from(&home);
+        session.path_service.style = style;
         session.search_root_path = home;
         session.remote = true;
         session
@@ -107,7 +109,9 @@ impl Session {
         if !self.remote {
             return self.path_service.state(&self.input);
         }
-        let input = self.input.trim();
+        let style = self.path_service.style;
+        let input = style.from_native(self.input.trim());
+        let input = input.as_str();
         let mut display = if input.starts_with('/') || input == "~" || input.starts_with("~/") {
             input.to_owned()
         } else {
@@ -117,7 +121,7 @@ impl Session {
             display.push('/');
         }
         let mut state = self.path_service.state(&display);
-        state.input.clone_from(&self.input);
+        state.input = style.shown(&style.from_native(&self.input));
         state
     }
 
@@ -301,5 +305,74 @@ fn initial_highlight(rows: &[DirectoryItem]) -> Option<usize> {
         Some(1)
     } else {
         Some(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(home: &str, input: &str) -> Session {
+        let mut session = Session::remote(home, Vec::new());
+        session.set_input(input);
+        session
+    }
+
+    fn confirmed(home: &str, input: &str) -> Option<String> {
+        session(home, input).confirmation_path()
+    }
+
+    #[test]
+    fn remote_paths_follow_the_servers_style_and_not_this_computers() {
+        let windows = r"C:\Users\dev";
+        for (input, path) in [
+            ("", "/C:/Users/dev"),
+            ("src", "/C:/Users/dev/src"),
+            (r"src\app", "/C:/Users/dev/src/app"),
+            (r"~\src", "/C:/Users/dev/src"),
+            (r"d:\work\app", "/D:/work/app"),
+            ("D:/work/app/", "/D:/work/app"),
+            (r"C:\work\..\app", "/C:/app"),
+            (r"\\nas\code\app", "/UNC/nas/code/app"),
+        ] {
+            assert_eq!(confirmed(windows, input).as_deref(), Some(path), "{input}");
+        }
+        for (input, path) in [
+            ("src", "/home/dev/src"),
+            ("/srv/app", "/srv/app"),
+            (r"odd\name", r"/home/dev/odd\name"),
+        ] {
+            assert_eq!(
+                confirmed("/home/dev", input).as_deref(),
+                Some(path),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn browsing_a_windows_server_shows_windows_paths() {
+        let mut session = session(r"C:\Users\dev", "");
+        assert_eq!(session.path_state().directory_path, "/C:/Users/dev");
+        session.activate(&DirectoryItem::Directory("src".into()));
+        assert_eq!(session.input, "~/src/");
+        session.go_back();
+        assert_eq!(session.input, "~/");
+        session.go_back();
+        assert_eq!(session.input, "C:/Users/");
+        assert_eq!(session.path_state().directory_path, "/C:/Users");
+        session.set_input(r"D:\wo");
+        session.apply_directory_snapshot(vec![DirectoryItem::Directory("work".into())], false);
+        assert_eq!(session.ghost_text(), "rk/");
+    }
+
+    #[test]
+    fn a_windows_servers_projects_are_recognized() {
+        let mut session = Session::remote(
+            r"C:\Users\dev",
+            vec![PathStyle::Windows.from_native(r"D:\work\app")],
+        );
+        session.set_input(r"D:\work\app");
+        assert!(session.is_existing_project());
     }
 }

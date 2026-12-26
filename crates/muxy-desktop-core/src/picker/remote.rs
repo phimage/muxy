@@ -1,19 +1,76 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use muxy_core::tr;
 use muxy_protocol::{ProjectId, ServerPath};
 
-use super::path_service::{DirectoryItem, TypedPathState, standardize};
+use super::path_service::{DirectoryItem, PathStyle, TypedPathState, standardize};
 
 type List = dyn Fn(&str) -> Result<Vec<DirectoryItem>, String> + Send + Sync;
 type Check = dyn Fn(&str, u64) -> Result<TypedPathState, String> + Send + Sync;
 type Create = dyn Fn(&str, u64) -> Result<(), String> + Send + Sync;
 
+const WINDOWS_FOLDER: &str = "MUXY_FOLDER";
+const WINDOWS_CHECK: &str = "$ErrorActionPreference = 'Stop'; if ([IO.Directory]::Exists($env:MUXY_FOLDER)) { [Console]::Write('directory') } elseif ([IO.File]::Exists($env:MUXY_FOLDER)) { [Console]::Write('file') } else { [Console]::Write('missing') }";
+const WINDOWS_CREATE: &str =
+    "$ErrorActionPreference = 'Stop'; [void][IO.Directory]::CreateDirectory($env:MUXY_FOLDER)";
+
+struct FolderCommand {
+    argv: Vec<String>,
+    env: BTreeMap<String, String>,
+}
+
+impl FolderCommand {
+    fn check(style: PathStyle, path: &str) -> Self {
+        match style {
+            PathStyle::Windows => Self::powershell(WINDOWS_CHECK, path),
+            PathStyle::Posix => Self::posix(vec![
+                "/bin/sh".into(),
+                "-c".into(),
+                "if [ -d \"$1\" ]; then printf directory; elif [ -e \"$1\" ] || [ -L \"$1\" ]; then printf file; else printf missing; fi".into(),
+                "muxy-check-folder".into(),
+                path.into(),
+            ]),
+        }
+    }
+
+    fn create(style: PathStyle, path: &str) -> Self {
+        match style {
+            PathStyle::Windows => Self::powershell(WINDOWS_CREATE, path),
+            PathStyle::Posix => Self::posix(vec!["/bin/mkdir".into(), "-p".into(), path.into()]),
+        }
+    }
+
+    fn posix(argv: Vec<String>) -> Self {
+        Self {
+            argv,
+            env: BTreeMap::new(),
+        }
+    }
+
+    fn powershell(script: &str, path: &str) -> Self {
+        Self {
+            argv: [
+                "powershell.exe",
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            env: BTreeMap::from([(WINDOWS_FOLDER.to_owned(), path.to_owned())]),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct RemoteFolders {
     pub name: String,
     pub home: String,
+    style: PathStyle,
     list: Arc<List>,
     check: Arc<Check>,
     create: Arc<Create>,
@@ -36,9 +93,11 @@ impl RemoteFolders {
         check: impl Fn(&str, u64) -> Result<TypedPathState, String> + Send + Sync + 'static,
         create: impl Fn(&str, u64) -> Result<(), String> + Send + Sync + 'static,
     ) -> Self {
+        let style = PathStyle::of(home);
         Self {
             name,
-            home: standardize(home),
+            home: style.to_native(&standardize(&style.from_native(home))),
+            style,
             list: Arc::new(list),
             check: Arc::new(check),
             create: Arc::new(create),
@@ -51,7 +110,8 @@ impl RemoteFolders {
         project: Option<ProjectId>,
         home: &str,
     ) -> Self {
-        let root = standardize(home);
+        let style = PathStyle::of(home);
+        let root = standardize(&style.from_native(home));
         let older = AtomicBool::new(false);
         let name_for_errors = name.clone();
         let checking = client.clone();
@@ -86,7 +146,7 @@ impl RemoteFolders {
                     home_id(&client, project)?,
                     &root,
                     &name_for_errors,
-                    path,
+                    &style.from_native(path),
                 )
             },
             move |path, job| {
@@ -94,13 +154,7 @@ impl RemoteFolders {
                     &checking,
                     home_id(&checking, project)?,
                     job,
-                    vec![
-                        "/bin/sh".into(),
-                        "-c".into(),
-                        "if [ -d \"$1\" ]; then printf directory; elif [ -e \"$1\" ] || [ -L \"$1\" ]; then printf file; else printf missing; fi".into(),
-                        "muxy-check-folder".into(),
-                        path.into(),
-                    ],
+                    FolderCommand::check(style, path),
                 )?;
                 match result.as_str() {
                     "directory" => Ok(TypedPathState::Directory),
@@ -114,7 +168,7 @@ impl RemoteFolders {
                     &creating,
                     home_id(&creating, project)?,
                     job,
-                    vec!["/bin/mkdir".into(), "-p".into(), path.into()],
+                    FolderCommand::create(style, path),
                 )
                 .map(drop)
             },
@@ -122,17 +176,34 @@ impl RemoteFolders {
     }
 
     pub fn list(&self, path: &str) -> Result<Vec<DirectoryItem>, String> {
-        (self.list)(path)
+        if self.style == PathStyle::Windows && path == "/" {
+            return Ok(self.home_drive().into_iter().collect());
+        }
+        (self.list)(&self.native(path))
     }
 
     pub fn check(&self, path: &str, job: u64) -> Result<TypedPathState, String> {
-        validate(path)?;
-        (self.check)(path, job)
+        let path = self.native(path);
+        validate(&path)?;
+        (self.check)(&path, job)
     }
 
     pub fn create(&self, path: &str, job: u64) -> Result<(), String> {
-        validate(path)?;
-        (self.create)(path, job)
+        let path = self.native(path);
+        validate(&path)?;
+        (self.create)(&path, job)
+    }
+
+    pub fn native(&self, path: &str) -> String {
+        self.style.to_native(path)
+    }
+
+    fn home_drive(&self) -> Option<DirectoryItem> {
+        let home = self.style.from_native(&self.home);
+        home.split('/')
+            .nth(1)
+            .filter(|folder| folder.ends_with(':'))
+            .map(|drive| DirectoryItem::Directory(drive.to_owned()))
     }
 }
 
@@ -157,16 +228,16 @@ fn run(
     client: &muxy_client::Client,
     project: ProjectId,
     job: u64,
-    argv: Vec<String>,
+    command: FolderCommand,
 ) -> Result<String, String> {
     let result = client
         .exec(muxy_protocol::ExecRequest {
             job,
             project,
-            argv,
+            argv: command.argv,
             shell: None,
             cwd: None,
-            env: std::collections::BTreeMap::new(),
+            env: command.env,
             stdin: Vec::new(),
             timeout_ms: 10_000,
         })
@@ -221,4 +292,109 @@ fn inside<'a>(root: &str, path: &'a str) -> Option<&'a str> {
         return path.strip_prefix('/');
     }
     path.strip_prefix(root)?.strip_prefix('/')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    fn recording(home: &str) -> (RemoteFolders, Arc<Mutex<Vec<String>>>) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let record = |asked: &Arc<Mutex<Vec<String>>>| {
+            let asked = asked.clone();
+            move |path: &str| asked.lock().expect("asked").push(path.to_owned())
+        };
+        let (list, check, create) = (record(&asked), record(&asked), record(&asked));
+        let folders = RemoteFolders::new(
+            "devbox".into(),
+            home,
+            move |path| {
+                list(path);
+                Ok(Vec::new())
+            },
+            move |path, _| {
+                check(path);
+                Ok(TypedPathState::Directory)
+            },
+            move |path, _| {
+                create(path);
+                Ok(())
+            },
+        );
+        (folders, asked)
+    }
+
+    #[test]
+    fn a_windows_server_is_asked_for_windows_paths() {
+        let (folders, asked) = recording(r"C:\Users\dev");
+        folders.list("/C:/Users/dev").expect("list");
+        folders.check("/D:/work/app", 1).expect("check");
+        folders.create("/UNC/nas/code/app", 1).expect("create");
+        assert_eq!(
+            *asked.lock().expect("asked"),
+            [r"C:\Users\dev", r"D:\work\app", r"\\nas\code\app"]
+        );
+        assert_eq!(
+            folders.list("/"),
+            Ok(vec![DirectoryItem::Directory("C:".into())])
+        );
+    }
+
+    #[test]
+    fn a_windows_server_is_never_asked_about_paths_it_cannot_hold() {
+        let (folders, asked) = recording(r"C:\Users\dev");
+        for path in ["/", "/Users/me/app", "/C:app", "/UNC/nas", "/C:/a\0b"] {
+            assert!(folders.check(path, 1).is_err(), "{path:?}");
+            assert!(folders.create(path, 1).is_err(), "{path:?}");
+        }
+        assert!(asked.lock().expect("asked").is_empty());
+    }
+
+    #[test]
+    fn a_posix_server_is_asked_for_the_path_as_typed() {
+        let (folders, asked) = recording("/home/dev");
+        folders.check(r"/srv/odd\name", 1).expect("check");
+        assert_eq!(*asked.lock().expect("asked"), [r"/srv/odd\name"]);
+    }
+
+    #[test]
+    fn a_windows_path_never_becomes_part_of_the_script() {
+        let path = r"C:\a'; Remove-Item x; '$(calc)";
+        for command in [
+            FolderCommand::check(PathStyle::Windows, path),
+            FolderCommand::create(PathStyle::Windows, path),
+        ] {
+            assert!(command.argv.iter().all(|argument| !argument.contains(path)));
+            assert_eq!(command.env[WINDOWS_FOLDER], path);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_folders_are_checked_and_created() {
+        let output = |command: FolderCommand| {
+            let output = std::process::Command::new(&command.argv[0])
+                .args(&command.argv[1..])
+                .envs(&command.env)
+                .output()
+                .expect("powershell");
+            assert!(output.status.success());
+            String::from_utf8(output.stdout).expect("text")
+        };
+        let root = tempfile::tempdir().expect("root");
+        let folder = root.path().join("it's [new] $(x) \u{e9}").join("app");
+        let folder = folder.to_str().expect("folder");
+        let file = root.path().join("notes.txt");
+        std::fs::write(&file, "").expect("file");
+        let check = |path: &str| output(FolderCommand::check(PathStyle::Windows, path));
+        assert_eq!(check(folder), "missing");
+        assert_eq!(
+            output(FolderCommand::create(PathStyle::Windows, folder)),
+            ""
+        );
+        assert!(std::path::Path::new(folder).is_dir());
+        assert_eq!(check(folder), "directory");
+        assert_eq!(check(file.to_str().expect("file")), "file");
+    }
 }
