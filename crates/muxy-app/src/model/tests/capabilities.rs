@@ -193,7 +193,6 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
     for feature in [
         Feature::QuickTerminal,
         Feature::ClipboardImages,
-        Feature::CommandLineTool,
         Feature::Updates,
         Feature::AppHiding,
         Feature::BrowserPanes,

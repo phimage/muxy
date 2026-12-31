@@ -155,9 +155,10 @@ saved session data.
    hash with the entry for that ZIP. The executables are unsigned, so Windows
    may show an unknown-publisher warning. Managed PCs may block them.
 3. Extract the ZIP, keep the three executables together and open `muxy-app.exe`.
-   For command-line access, add the folder containing `muxy.exe` to your user
-   `PATH` and open a new terminal. If you use both stable and beta, extract them
-   to separate folders and invoke the CLI from the channel you want.
+   For command-line access, choose **Install Command Line Tool…** and open a new
+   terminal. It puts the folder containing `muxy.exe` first on your user `PATH`.
+   If you use both stable and beta, extract them to separate folders. `muxy`
+   then runs the one you installed last.
 
 If Windows reports a missing `VCRUNTIME140.dll`, install the x64 or ARM64
 Visual C++ v14 Redistributable for your PC and open Muxy again.

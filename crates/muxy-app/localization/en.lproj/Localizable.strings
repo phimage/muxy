@@ -125,6 +125,7 @@
 "A Unicode range, such as U+E000-U+F8FF." = "A Unicode range, such as U+E000-U+F8FF.";
 "A color, cell-foreground, or cell-background. Leave empty to use the theme." = "A color, cell-foreground, or cell-background. Leave empty to use the theme.";
 "A few keys to remember" = "A few keys to remember";
+"A folder with a semicolon in its name cannot be added to PATH." = "A folder with a semicolon in its name cannot be added to PATH.";
 "A group's only tab can't split off." = "A group's only tab can't split off.";
 "A marketplace extension named %@ is installed. Choose another package name." = "A marketplace extension named %@ is installed. Choose another package name.";
 "A message can include at most %lld images." = "A message can include at most %lld images.";
@@ -213,6 +214,7 @@
 "Agents panel icon" = "Agents panel icon";
 "Agents panel rows" = "Agents panel rows";
 "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again." = "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again.";
+"Agents use the muxy command to load and reload the extensions they build. Muxy will add its folder to your PATH." = "Agents use the muxy command to load and reload the extensions they build. Muxy will add its folder to your PATH.";
 "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy." = "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy.";
 "Alarm" = "Alarm";
 "Alert" = "Alert";
@@ -1272,6 +1274,7 @@
 "Italic" = "Italic";
 "Italic font" = "Italic font";
 "Items" = "Items";
+"Its folder is on your PATH. Open a new terminal to run muxy. Terminals in Muxy see the change after its server restarts." = "Its folder is on your PATH. Open a new terminal to run muxy. Terminals in Muxy see the change after its server restarts.";
 "Its package name changed to %@. Unload it and load the folder again." = "Its package name changed to %@. Unload it and load the folder again.";
 "Its projects and layouts leave this app; nothing on the server changes." = "Its projects and layouts leave this app; nothing on the server changes.";
 "Its saved certificate fingerprint is invalid." = "Its saved certificate fingerprint is invalid.";
@@ -2769,6 +2772,7 @@
 "Yellow" = "Yellow";
 "Yen" = "Yen";
 "You can show tips again in Settings → Appearance → Interface by turning on Show tips." = "You can show tips again in Settings → Appearance → Interface by turning on Show tips.";
+"Your PATH could not be read as text, so it was left unchanged." = "Your PATH could not be read as text, so it was left unchanged.";
 "Your code appears here" = "Your code appears here";
 "Your draft stays" = "Your draft stays";
 "Your extensions are ready." = "Your extensions are ready.";

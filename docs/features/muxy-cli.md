@@ -13,10 +13,11 @@ own, with its own layout.
 ## Install
 
 - **With the desktop app:** choose **Install Command Line Tool…** from the app
-  menu. It links `~/.local/bin/muxy` to the copy inside the app.
+  menu. On macOS and Linux it links `~/.local/bin/muxy` to the copy inside the
+  app. On Windows it puts the app's folder first on your user `PATH`.
 - **On its own:** see [Getting started](../user-guide/getting-started.md#cli-and-server-only).
 
-Make sure `~/.local/bin` is on your `PATH`.
+On macOS and Linux, make sure `~/.local/bin` is on your `PATH`.
 
 ## Basics
 

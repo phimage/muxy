@@ -8,7 +8,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use muxy_core::{capability::Capability, tr};
-pub const CAPABILITY: Capability = Capability::of(cfg!(unix));
+pub const CAPABILITY: Capability = Capability::Supported;
 
 pub fn installation_message(
     result: io::Result<PathBuf>,
@@ -18,7 +18,11 @@ pub fn installation_message(
             let on_path = std::env::var_os("PATH").is_some_and(|value| {
                 std::env::split_paths(&value).any(|entry| Some(entry.as_path()) == path.parent())
             });
-            let guidance = if on_path {
+            let guidance = if cfg!(windows) {
+                tr!(
+                    "Its folder is on your PATH. Open a new terminal to run muxy. Terminals in Muxy see the change after its server restarts."
+                )
+            } else if on_path {
                 tr!("Run muxy --help in your terminal.")
             } else {
                 tr!(
@@ -38,30 +42,30 @@ pub fn installation_message(
 }
 
 #[cfg(windows)]
-pub fn install() -> io::Result<PathBuf> {
-    Err(unsupported())
-}
+mod windows;
 
 #[cfg(windows)]
-pub fn installed_tool(_: &Path) -> io::Result<PathBuf> {
-    Err(unsupported())
-}
-
-#[cfg(windows)]
-fn unsupported() -> io::Error {
-    io::Error::other(
-        muxy_core::capability::Feature::CommandLineTool
-            .unsupported_reason()
-            .into_owned(),
-    )
-}
+pub use windows::{install, installed_tool, on_user_path};
 
 #[cfg(unix)]
+pub fn on_user_path(_: &Path) -> Option<PathBuf> {
+    None
+}
+
+fn check_build(tool: &Path) -> io::Result<()> {
+    let server = muxy_core::executable::sibling(tool, "muxy-server");
+    for executable in [tool, &server] {
+        if crate::server::read_build_info(executable)? != muxy_protocol::BuildInfo::current() {
+            return Err(changed());
+        }
+    }
+    Ok(())
+}
+
 fn problem(message: std::borrow::Cow<'static, str>) -> io::Error {
     io::Error::other(message.into_owned())
 }
 
-#[cfg(unix)]
 fn changed() -> io::Error {
     problem(tr!(
         "The installed app changed. Reopen it before installing the command line tool."
@@ -72,11 +76,7 @@ fn changed() -> io::Error {
 pub fn install() -> io::Result<PathBuf> {
     let executable = muxy_core::executable::current_path()?;
     let target = installed_tool(&executable)?;
-    for executable in [&target, &target.with_file_name("muxy-server")] {
-        if crate::server::read_build_info(executable)? != muxy_protocol::BuildInfo::current() {
-            return Err(changed());
-        }
-    }
+    check_build(&target)?;
     let home = std::env::home_dir().ok_or_else(|| problem(tr!("Home directory unavailable")))?;
     let destination = home.join(".local/bin/muxy");
     if target != destination {

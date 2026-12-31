@@ -115,6 +115,11 @@ impl AppModel {
             .and_then(|path| {
                 crate::cli_install::installed_tool(path).map_err(|error| error.to_string())
             });
+        let installed = crate::ai::find_program("muxy").or_else(|| {
+            tool.as_deref()
+                .ok()
+                .and_then(crate::cli_install::on_user_path)
+        });
         let unbundled = current
             .ok()
             .filter(|_| cfg!(debug_assertions))
@@ -122,7 +127,7 @@ impl AppModel {
             .filter(|path| path.is_file());
         authoring::plan_cli(
             tool,
-            crate::ai::find_program("muxy").as_deref(),
+            installed.as_deref(),
             crate::ai::find_in_login_shell("muxy").as_deref(),
             unbundled.as_deref(),
         )
@@ -130,9 +135,15 @@ impl AppModel {
 
     fn ask_to_install_muxy(&mut self, provider: Provider, attempt: u64, cx: &mut Context<Self>) {
         let title = tr!("Install the muxy Command?");
-        let message = tr!(
-            "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy."
-        );
+        let message = if cfg!(windows) {
+            tr!(
+                "Agents use the muxy command to load and reload the extensions they build. Muxy will add its folder to your PATH."
+            )
+        } else {
+            tr!(
+                "Agents use the muxy command to load and reload the extensions they build. Muxy will link it at ~/.local/bin/muxy."
+            )
+        };
         let install = tr!("Install and Continue");
         let cancel = tr!("Cancel");
         self.ask_dialog(

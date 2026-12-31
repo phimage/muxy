@@ -2,7 +2,7 @@ use crate::l10n::tr;
 use crate::model::AppModel;
 use muxy_core::capability::Feature;
 pub(crate) use muxy_desktop_core::cli_install::{
-    CAPABILITY, install, installation_message, installed_tool,
+    CAPABILITY, install, installation_message, installed_tool, on_user_path,
 };
 use muxy_ui::runtime::Context;
 use muxy_ui::task::then;
